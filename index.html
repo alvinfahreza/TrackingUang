@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<!-- ==================================================================
+     FILE: index.html  —  Kerangka halaman aplikasi
+     ================================================================== -->
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#ffffff" />
+  <meta name="description" content="Catat pemasukan & pengeluaran langsung ke Google Sheets." />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Keuangan" />
+  <meta name="referrer" content="no-referrer" />
+  <title>Catatan Keuangan</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="bg-orbs" aria-hidden="true"><span></span><span></span><span></span></div>
+
+  <!-- ============ LAYAR SETUP (muncul sekali di awal) ============ -->
+  <section id="setup" class="setup hidden" aria-labelledby="setup-title">
+    <div class="setup-card glass">
+      <img src="icons/icon-192.png" alt="" class="setup-logo" />
+      <h1 id="setup-title">Hubungkan ke Spreadsheet</h1>
+      <p class="muted">Masukkan dua hal ini sekali saja. Keduanya ada di panduan setup.</p>
+      <form id="setup-form" novalidate>
+        <label class="field">
+          <span>URL Web App</span>
+          <input id="setup-url" type="url" inputmode="url" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off" required />
+        </label>
+        <label class="field">
+          <span>Kode akses</span>
+          <input id="setup-code" type="password" placeholder="XXXX-XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters" required />
+        </label>
+        <p id="setup-error" class="form-error" role="alert"></p>
+        <button type="submit" class="btn btn-primary btn-block" id="setup-submit">Hubungkan</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- ============ APLIKASI ============ -->
+  <div id="app" class="app hidden">
+    <header class="topbar">
+      <div>
+        <p class="eyebrow" id="greeting">Halo 👋</p>
+        <h1 class="title" id="view-title">Beranda</h1>
+      </div>
+      <button class="icon-btn" id="btn-refresh" aria-label="Muat ulang data">
+        <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>
+      </button>
+    </header>
+    <div id="sync-banner" class="sync-banner hidden" role="status"></div>
+
+    <main>
+      <!-- BERANDA -->
+      <section id="view-home" class="view active" data-title="Beranda">
+        <div class="period" data-period></div>
+
+        <div class="balance-card">
+          <p class="label">Saldo bersih</p>
+          <p class="balance" id="sum-net">Rp 0</p>
+          <p class="sub" id="sum-range">—</p>
+          <div class="balance-split">
+            <div><span class="dot dot-inc"></span><p class="label">Pemasukan</p><p class="val" id="sum-inc">Rp 0</p></div>
+            <div><span class="dot dot-exp"></span><p class="label">Pengeluaran</p><p class="val" id="sum-exp">Rp 0</p></div>
+          </div>
+        </div>
+
+        <div class="budget-card glass" id="budget-card"></div>
+
+        <div class="insights" id="insights"></div>
+
+        <div class="section-head">
+          <h2>Transaksi terbaru</h2>
+          <button class="link" data-goto="history">Lihat semua</button>
+        </div>
+        <ul class="tx-list" id="recent-list"></ul>
+      </section>
+
+      <!-- RIWAYAT -->
+      <section id="view-history" class="view" data-title="Riwayat">
+        <div class="search">
+          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="search" type="search" placeholder="Cari catatan, kategori, nominal…" aria-label="Cari transaksi" />
+        </div>
+        <div class="chips" id="type-filter" role="tablist">
+          <button class="chip active" data-type="all">Semua</button>
+          <button class="chip" data-type="pemasukan">Pemasukan</button>
+          <button class="chip" data-type="pengeluaran">Pengeluaran</button>
+        </div>
+        <div class="filter-row">
+          <select id="cat-filter" aria-label="Filter kategori"><option value="">Semua kategori</option></select>
+          <input type="date" id="from-filter" aria-label="Dari tanggal" />
+          <input type="date" id="to-filter" aria-label="Sampai tanggal" />
+        </div>
+        <p class="muted small" id="history-count"></p>
+        <div id="history-list"></div>
+      </section>
+
+      <!-- STATISTIK -->
+      <section id="view-stats" class="view" data-title="Statistik">
+        <div class="period" data-period></div>
+        <div class="card glass">
+          <h2>Pengeluaran per kategori</h2>
+          <div class="donut-wrap"><canvas id="chart-cat" aria-label="Grafik pengeluaran per kategori" role="img"></canvas><div class="donut-center" id="donut-center"></div></div>
+          <ul class="legend" id="cat-legend"></ul>
+        </div>
+        <div class="card glass">
+          <h2 id="trend-title">Tren pengeluaran harian</h2>
+          <div class="chart-box"><canvas id="chart-trend" role="img" aria-label="Grafik tren pengeluaran"></canvas></div>
+        </div>
+        <div class="card glass">
+          <h2>Pemasukan vs pengeluaran (6 bulan)</h2>
+          <div class="legend-inline"><span><i class="dot dot-inc"></i>Pemasukan</span><span><i class="dot dot-exp"></i>Pengeluaran</span></div>
+          <div class="chart-box"><canvas id="chart-compare" role="img" aria-label="Grafik perbandingan pemasukan dan pengeluaran"></canvas></div>
+        </div>
+        <div class="insights" id="insights-stats"></div>
+      </section>
+
+      <!-- PENGATURAN -->
+      <section id="view-settings" class="view" data-title="Pengaturan">
+        <div class="card glass">
+          <h2>Koneksi</h2>
+          <p class="muted small" id="conn-info">—</p>
+          <div class="btn-row">
+            <button class="btn btn-ghost" id="btn-test">Tes koneksi</button>
+            <button class="btn btn-ghost" id="btn-reconnect">Ubah URL / kode</button>
+          </div>
+        </div>
+        <div class="card glass">
+          <h2>Tambah banyak &amp; impor</h2>
+          <p class="muted small">Ketik banyak transaksi sekaligus, atau impor file mutasi bank (Excel/CSV).</p>
+          <div class="btn-row">
+            <button class="btn btn-ghost" data-bulk="text">Ketik banyak</button>
+            <button class="btn btn-ghost" data-bulk="file">Impor file</button>
+          </div>
+        </div>
+        <div class="card glass">
+          <h2>Anggaran &amp; notifikasi</h2>
+          <p class="muted small" id="notif-info">Peringatan dikirim lewat bot Telegram. Kamu juga bisa menyalakan notifikasi di HP ini (muncul saat aplikasi dipakai).</p>
+          <div class="btn-row">
+            <button class="btn btn-ghost" id="btn-budget">Atur batas</button>
+            <button class="btn btn-ghost" id="btn-notif">Izinkan notifikasi</button>
+          </div>
+        </div>
+        <div class="card glass">
+          <h2>Data offline</h2>
+          <p class="muted small" id="queue-info">Tidak ada transaksi tertunda.</p>
+          <button class="btn btn-ghost" id="btn-sync">Kirim sekarang</button>
+        </div>
+        <div class="card glass">
+          <h2>Keamanan</h2>
+          <p class="muted small">Kode akses tersimpan hanya di HP ini. Tekan tombol di bawah jika HP akan dipinjamkan atau dijual.</p>
+          <button class="btn btn-danger-ghost" id="btn-logout">Keluar dari HP ini</button>
+        </div>
+        <p class="muted small center">Catatan Keuangan v1.0 · data tersimpan di Google Sheets milikmu</p>
+      </section>
+    </main>
+
+    <!-- NAVIGASI BAWAH -->
+    <nav class="bottom-nav" aria-label="Navigasi utama">
+      <button class="nav-item active" data-goto="home"><svg viewBox="0 0 24 24"><path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Beranda</span></button>
+      <button class="nav-item" data-goto="history"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg><span>Riwayat</span></button>
+      <button class="fab" id="fab" aria-label="Tambah transaksi"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      <button class="nav-item" data-goto="stats"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Statistik</span></button>
+      <button class="nav-item" data-goto="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Pengaturan</span></button>
+    </nav>
+  </div>
+
+  <!-- ============ FORM TAMBAH / EDIT (bottom sheet) ============ -->
+  <div class="overlay" id="overlay"></div>
+  <section class="sheet" id="sheet-form" role="dialog" aria-modal="true" aria-labelledby="form-title">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <h2 id="form-title">Tambah Transaksi</h2>
+      <button type="button" class="link" id="btn-open-bulk">Banyak sekaligus</button>
+      <button class="icon-btn small" data-close aria-label="Tutup"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <form id="tx-form" novalidate>
+      <div class="segmented" role="radiogroup" aria-label="Jenis transaksi">
+        <button type="button" class="seg" data-type="pengeluaran" role="radio">Pengeluaran</button>
+        <button type="button" class="seg" data-type="pemasukan" role="radio">Pemasukan</button>
+        <span class="seg-indicator"></span>
+      </div>
+
+      <label class="amount-field">
+        <span class="sr-only">Nominal</span>
+        <span class="currency">Rp</span>
+        <input id="f-amount" inputmode="numeric" autocomplete="off" placeholder="0" aria-describedby="amount-error" />
+      </label>
+      <p class="form-error" id="amount-error" role="alert"></p>
+
+      <p class="field-label">Kategori</p>
+      <div class="cat-grid" id="f-cats"></div>
+
+      <div class="row-2">
+        <label class="field">
+          <span>Tanggal</span>
+          <input type="date" id="f-date" required />
+        </label>
+        <div class="field">
+          <span>&nbsp;</span>
+          <div class="mini-chips">
+            <button type="button" class="chip small" data-day="0">Hari ini</button>
+            <button type="button" class="chip small" data-day="-1">Kemarin</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="row-sel">
+        <label class="field" id="wrap-rekening">
+          <span>Rekening</span>
+          <select id="f-rekening"></select>
+        </label>
+        <label class="field" id="wrap-bulan">
+          <span>Bulan / periode</span>
+          <select id="f-bulan"></select>
+        </label>
+      </div>
+      <label class="field">
+        <span>Catatan <em class="muted">(opsional)</em></span>
+        <input id="f-note" type="text" maxlength="200" placeholder="mis. makan siang kantor" autocomplete="off" enterkeyhint="done" />
+      </label>
+
+      <div class="sticky-save"><button type="submit" class="btn btn-primary btn-block btn-lg" id="btn-save">Simpan</button></div>
+    </form>
+  </section>
+
+
+  <!-- ============ TAMBAH BANYAK / IMPOR FILE ============ -->
+  <section class="sheet sheet-tall" id="sheet-bulk" role="dialog" aria-modal="true" aria-labelledby="bulk-title">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <h2 id="bulk-title">Tambah Banyak</h2>
+      <button class="icon-btn small" data-close aria-label="Tutup"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <div class="segmented seg-bulk" role="tablist">
+      <button type="button" class="seg active" data-mode="text">Ketik banyak</button>
+      <button type="button" class="seg" data-mode="file">Impor file</button>
+      <span class="seg-indicator"></span>
+    </div>
+
+    <div id="bulk-text-pane">
+      <p class="muted small">Satu baris = satu transaksi. Baris berisi tanggal (<code>05/12</code>, <code>kemarin</code>) berlaku untuk baris di bawahnya.</p>
+      <textarea id="bulk-text" rows="8" spellcheck="false" placeholder="05/12&#10;- 25rb makan siang&#10;- 15rb parkir&#10;+ 5jt gaji&#10;kemarin&#10;- 40rb bensin #BCA"></textarea>
+      <button type="button" class="btn btn-ghost btn-block" id="bulk-parse">Periksa</button>
+    </div>
+
+    <div id="bulk-file-pane" class="hidden">
+      <p class="muted small">Pilih file mutasi rekening dari bank (Excel .xlsx) atau CSV dengan kolom Tanggal, Keterangan, Nominal / Masuk / Keluar.</p>
+      <label class="file-drop" id="file-drop">
+        <input type="file" id="bulk-file" accept=".xlsx,.xls,.csv" />
+        <span class="e">📄</span><b id="file-name">Pilih file</b><span class="muted small">Excel atau CSV</span>
+      </label>
+      <label class="field">
+        <span>Rekening untuk transaksi ini</span>
+        <select id="bulk-rekening"></select>
+      </label>
+      <div id="own-names" class="hidden">
+        <p class="field-label">Rekening sendiri / keluarga (tidak dihitung di total)</p>
+        <div class="chips wrap" id="own-chips"></div>
+      </div>
+    </div>
+
+    <div id="bulk-preview" class="hidden">
+      <div class="bulk-summary glass" id="bulk-summary"></div>
+      <div class="chips" id="bulk-cats"></div>
+      <ul class="bulk-list" id="bulk-list"></ul>
+      <label class="check-row"><input type="checkbox" id="bulk-skipdup" checked /> Lewati transaksi yang sudah ada di sheet</label>
+    </div>
+    <div class="sticky-save"><button type="button" class="btn btn-primary btn-block btn-lg" id="bulk-save" disabled>Simpan</button></div>
+  </section>
+
+
+  <!-- ============ ANGGARAN ============ -->
+  <section class="sheet sheet-tall" id="sheet-budget" role="dialog" aria-modal="true" aria-labelledby="budget-title">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <h2 id="budget-title">Anggaran Bulan Ini</h2>
+      <button type="button" class="link" id="budget-edit">Ubah batas</button>
+      <button class="icon-btn small" data-close aria-label="Tutup"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <div id="budget-body"></div>
+    <div class="sticky-save hidden" id="budget-save-wrap"><button type="button" class="btn btn-primary btn-block btn-lg" id="budget-save">Simpan batas</button></div>
+  </section>
+
+  <!-- ============ DETAIL TRANSAKSI ============ -->
+  <section class="sheet" id="sheet-detail" role="dialog" aria-modal="true" aria-labelledby="detail-title">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <h2 id="detail-title">Detail</h2>
+      <button class="icon-btn small" data-close aria-label="Tutup"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <div id="detail-body"></div>
+    <div class="btn-row">
+      <button class="btn btn-ghost" id="btn-edit">Edit</button>
+      <button class="btn btn-danger" id="btn-delete">Hapus</button>
+    </div>
+  </section>
+
+  <!-- ============ KONFIRMASI ============ -->
+  <div class="modal" id="modal" role="alertdialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-card glass">
+      <h3 id="modal-title">Hapus transaksi?</h3>
+      <p id="modal-text" class="muted"></p>
+      <div class="btn-row">
+        <button class="btn btn-ghost" id="modal-cancel">Batal</button>
+        <button class="btn btn-danger" id="modal-ok">Ya, hapus</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="vendor/chart.umd.js" defer></script>
+  <script src="app.js" defer></script>
+  <script src="bulk.js" defer></script>
+  <script src="budget.js" defer></script>
+</body>
+</html>
